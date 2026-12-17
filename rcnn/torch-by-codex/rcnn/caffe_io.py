@@ -1,6 +1,7 @@
 """Convert original Caffe weights without depending on a Caffe installation."""
 
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -10,7 +11,9 @@ from .caffenet import CaffeNet
 from .utils import save_json, save_torch, seed_everything, sha256
 
 
-def convert_initialization(caffemodel, prototxt, mean_file, output):
+def convert_initialization(
+    caffemodel: str | Path, prototxt: str | Path, mean_file: str | Path, output: str | Path
+) -> dict[str, Any]:
     seed_everything(0)
     net = cv2.dnn.readNetFromCaffe(str(prototxt), str(caffemodel))
     net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)

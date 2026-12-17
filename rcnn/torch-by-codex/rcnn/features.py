@@ -1,16 +1,26 @@
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
+import torch
+from numpy.lib.npyio import NpzFile
 from PIL import Image
 from tqdm import tqdm
 
-from .data import load_proposals, training_rois
+from .data import VOCDetection, load_proposals, training_rois
 from .model import extract_regions, load_cnn, network_identity
 from .utils import check_manifest, save_npz, sha256
 
 
-def cache_features(dataset, proposals, checkpoint, output, device, batch_size=128,
-                   dtype="float32"):
+def cache_features(
+    dataset: VOCDetection,
+    proposals: str | Path,
+    checkpoint: str | Path,
+    output: str | Path,
+    device: str | torch.device,
+    batch_size: int = 128,
+    dtype: str = "float32",
+) -> None:
     if dtype not in ("float32", "float16"):
         raise ValueError("Feature dtype must be float32 or float16")
     output, proposals = Path(output), Path(proposals)
@@ -39,7 +49,7 @@ def cache_features(dataset, proposals, checkpoint, output, device, batch_size=12
         estimate_feature_norms(output, dataset.ids)
 
 
-def estimate_feature_norms(directory, image_ids):
+def estimate_feature_norms(directory: str | Path, image_ids: Sequence[str]) -> None:
     """Author's 200 images x 200 regions estimator, using MT19937 with seed 3."""
     rng = np.random.RandomState(3)
     chosen = rng.choice(len(image_ids), min(len(image_ids), 200), replace=False)
@@ -55,7 +65,7 @@ def estimate_feature_norms(directory, image_ids):
 
 
 class FeatureCache:
-    def __init__(self, directory):
+    def __init__(self, directory: str | Path) -> None:
         import json
 
         self.directory = Path(directory)
@@ -65,16 +75,16 @@ class FeatureCache:
         if not self.paths or not all(p.exists() for p in self.paths):
             raise ValueError("Incomplete feature cache; finish the features stage first")
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[NpzFile]:
         for path in self.paths:
             with np.load(path, allow_pickle=False) as data:
                 yield data
 
     @property
-    def fingerprint(self):
+    def fingerprint(self) -> str:
         return sha256(self.directory / "manifest.json")
 
-    def mean_norm(self, layer):
+    def mean_norm(self, layer: str) -> float | None:
         path = self.directory / "feature_stats.npz"
         if path.exists():
             with np.load(path, allow_pickle=False) as data:

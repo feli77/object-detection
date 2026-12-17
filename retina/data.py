@@ -1,11 +1,16 @@
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
 import torch
 from PIL import Image
+from torch import Tensor
 from torchvision.datasets import CocoDetection
 from torchvision.ops import box_convert, clip_boxes_to_image
 from torchvision.transforms import functional as TF
 
 
-def prepare_image(image, min_size, max_size):
+def prepare_image(image: Image.Image, min_size: int, max_size: int) -> tuple[Tensor, Tensor]:
     """等比缩放 RGB 图像，返回归一化张量和变换 xyxy 坐标的比例。"""
     width, height = image.size
     ratio = min(min_size / min(width, height), max_size / max(width, height))
@@ -20,14 +25,20 @@ def prepare_image(image, min_size, max_size):
 
 
 class CocoDataset(CocoDetection):
-    def __init__(self, images, annotations, resize, training=False):
+    def __init__(
+        self,
+        images: str | Path,
+        annotations: str | Path,
+        resize: tuple[int, int],
+        training: bool = False,
+    ) -> None:
         super().__init__(images, str(annotations))
         self.resize = resize
         self.training = training
         self.categories = {key: self.coco.cats[key]["name"] for key in sorted(self.coco.cats)}
         self.category_to_label = {key: label for label, key in enumerate(self.categories)}
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> tuple[Tensor, dict[str, Any]]:
         image, annotations = super().__getitem__(index)
         image, scale = prepare_image(image, *self.resize)
 
@@ -51,6 +62,8 @@ class CocoDataset(CocoDetection):
         }
 
 
-def collate(batch):
+def collate(
+    batch: Sequence[tuple[Tensor, dict[str, Any]]],
+) -> tuple[tuple[Tensor, ...], tuple[dict[str, Any], ...]]:
     # 各图尺寸和框数量可以不同，交由模型统一 padding。
     return tuple(zip(*batch))

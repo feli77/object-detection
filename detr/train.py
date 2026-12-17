@@ -1,9 +1,11 @@
 import argparse
 import random
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
+from torch import nn
 from torch.utils.data import DataLoader
 
 from detr.data import CocoDetection, collate_fn
@@ -12,13 +14,19 @@ from detr.model import DETR
 from evaluate import evaluate
 
 
-def seed_everything(seed):
+def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
 
-def train_one_epoch(model, criterion, loader, optimizer, device):
+def train_one_epoch(
+    model: nn.Module,
+    criterion: nn.Module,
+    loader: DataLoader[Any],
+    optimizer: torch.optim.Optimizer,
+    device: torch.device,
+) -> None:
     model.train()
     total_loss = 0.0
     for step, (images, mask, targets) in enumerate(loader, start=1):
@@ -39,7 +47,7 @@ def train_one_epoch(model, criterion, loader, optimizer, device):
             print(f"  step {step}/{len(loader)}  loss={total_loss / step:.4f}", flush=True)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Train DETR-R50 on COCO 2017")
     parser.add_argument("--coco", required=True)
     parser.add_argument("--output-dir", default="outputs/detr-r50")

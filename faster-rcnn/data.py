@@ -3,6 +3,7 @@ from pathlib import Path
 
 import torch
 from PIL import Image
+from torch import Tensor
 from torch.utils.data import Dataset
 from torchvision.transforms.functional import normalize, to_tensor
 
@@ -14,18 +15,18 @@ VOC_CLASSES = (
 )
 
 
-def read_image(path):
+def read_image(path: str | Path) -> Image.Image:
     with Image.open(path) as image:
         return image.convert("RGB")
 
 
-class VOC2007(Dataset):
-    def __init__(self, root, split):
+class VOC2007(Dataset[tuple[Image.Image, dict[str, Tensor]]]):
+    def __init__(self, root: str | Path, split: str) -> None:
         self.root = Path(root)
         self.ids = (self.root / "ImageSets" / "Main" / f"{split}.txt").read_text().split()
         self.annotations = [self.read_annotation(image_id) for image_id in self.ids]
 
-    def read_annotation(self, image_id):
+    def read_annotation(self, image_id: str) -> dict[str, Tensor]:
         xml = ET.parse(self.root / "Annotations" / f"{image_id}.xml")
         boxes, labels, difficult = [], [], []
         for obj in xml.findall("object"):
@@ -42,14 +43,16 @@ class VOC2007(Dataset):
             "difficult": torch.tensor(difficult, dtype=torch.bool),
         }
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.ids)
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> tuple[Image.Image, dict[str, Tensor]]:
         return read_image(self.root / "JPEGImages" / f"{self.ids[index]}.jpg"), self.annotations[index]
 
 
-def prepare_image(image, short_side, boxes=None):
+def prepare_image(
+    image: Image.Image, short_side: int, boxes: Tensor | None = None
+) -> tuple[Tensor, Tensor, float, Tensor | None]:
     width, height = image.size
     if boxes is not None and torch.rand(()) < 0.5:
         image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)

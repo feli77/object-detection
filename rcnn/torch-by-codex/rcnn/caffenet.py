@@ -1,18 +1,21 @@
 """PyTorch implementation of the CaffeNet used by the original R-CNN release."""
 
 from collections import OrderedDict
+from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 import torch
+from numpy.typing import ArrayLike
 from PIL import Image
-from torch import nn
+from torch import Tensor, nn
 
 CAFFE_PREPROCESS = {"size": 227, "padding": 16, "order": "BGR", "scale": 1.0,
                     "mean": "ilsvrc_2012_mean_center_crop", "version": 1}
 
 
-def caffe_round(value):
+def caffe_round(value: float | np.floating[Any]) -> int:
     return int(np.copysign(np.floor(abs(value) + 0.5), value))
 
 
@@ -22,13 +25,15 @@ class CaffeCrop:
     PIL inputs are RGB; ndarray inputs are OpenCV BGR. Input boxes are half-open xyxy.
     """
 
-    def __init__(self, mean_image, training=False):
+    def __init__(self, mean_image: ArrayLike, training: bool = False) -> None:
         self.mean = np.asarray(mean_image, np.float32)
         self.training = training
         if self.mean.shape != (3, 227, 227):
             raise ValueError("Caffe mean image must be CHW 3x227x227")
 
-    def __call__(self, image, box, flip=False):
+    def __call__(
+        self, image: Image.Image | np.ndarray, box: ArrayLike, flip: bool = False
+    ) -> Tensor:
         pixels = np.asarray(image)
         if isinstance(image, Image.Image):
             pixels = pixels[:, :, ::-1]
@@ -63,10 +68,11 @@ class CaffeCrop:
 
 
 class CaffeNet(nn.Module):
-    architecture = "caffenet"
-    preprocess = CAFFE_PREPROCESS
+    architecture: str = "caffenet"
+    preprocess: dict[str, Any] = CAFFE_PREPROCESS
+    mean_image: Tensor
 
-    def __init__(self, num_classes=20, mean_image=None):
+    def __init__(self, num_classes: int = 20, mean_image: ArrayLike | None = None) -> None:
         super().__init__()
         self.num_classes = num_classes
         self.features = nn.Sequential(OrderedDict([
@@ -91,17 +97,17 @@ class CaffeNet(nn.Module):
         self.register_buffer("mean_image", torch.zeros(3, 227, 227) if mean_image is None
                              else torch.as_tensor(mean_image, dtype=torch.float32).clone())
 
-    def cropper(self, training=False):
+    def cropper(self, training: bool = False) -> CaffeCrop:
         return CaffeCrop(self.mean_image.detach().cpu().numpy(), training=training)
 
-    def extract(self, x):
+    def extract(self, x: Tensor) -> tuple[Tensor, Tensor]:
         pool5 = self.features(x).flatten(1)
         return self.fc(pool5), pool5
 
-    def forward(self, x):
+    def forward(self, x: Tensor) -> Tensor:
         return self.head(self.extract(x)[0])
 
-    def initialize(self, path):
+    def initialize(self, path: str | Path) -> None:
         initial = torch.load(path, map_location="cpu", weights_only=True)
         if initial["architecture"] != self.architecture:
             raise ValueError("Expected converted original CaffeNet initialization")

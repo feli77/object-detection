@@ -14,7 +14,7 @@ COCO_NAMES = FasterRCNN_ResNet50_FPN_Weights.COCO_V1.meta["categories"]
 
 
 @torch.inference_mode()
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Run DETR-R50 on one image")
     parser.add_argument("image")
     parser.add_argument("--checkpoint", default="official")

@@ -1,7 +1,10 @@
 import argparse
+from typing import Any
 
 import torch
+from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
+from torch import nn
 from torch.utils.data import DataLoader
 from torchvision.ops import box_convert
 
@@ -10,7 +13,7 @@ from detr.model import load_detector, postprocess
 
 
 @torch.inference_mode()
-def evaluate(model, loader, coco, device):
+def evaluate(model: nn.Module, loader: DataLoader[Any], coco: COCO, device: str | torch.device) -> None:
     model.eval()
     detections = []
     for images, mask, targets in loader:
@@ -34,7 +37,7 @@ def evaluate(model, loader, coco, device):
     evaluator.summarize()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate DETR-R50 on COCO 2017 val")
     parser.add_argument("--coco", required=True)
     parser.add_argument("--checkpoint", default="official")

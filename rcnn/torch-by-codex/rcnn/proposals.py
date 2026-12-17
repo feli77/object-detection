@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
@@ -7,8 +10,16 @@ from tqdm import tqdm
 from .boxes import clip_boxes
 from .utils import check_manifest, save_npz
 
+if TYPE_CHECKING:
+    from .data import VOCDetection
 
-def selective_search(image, mode="fast", max_proposals=None, min_size=10):
+
+def selective_search(
+    image: np.ndarray,
+    mode: str = "fast",
+    max_proposals: int | None = None,
+    min_size: int = 10,
+) -> np.ndarray:
     """OpenCV Selective Search; input RGB uint8, output half-open xyxy."""
     if mode not in ("fast", "quality"):
         raise ValueError("mode must be fast or quality")
@@ -32,7 +43,13 @@ def selective_search(image, mode="fast", max_proposals=None, min_size=10):
     return boxes[np.sort(first)][:max_proposals]
 
 
-def generate_proposals(dataset, directory, mode="fast", max_proposals=None, min_size=10):
+def generate_proposals(
+    dataset: VOCDetection,
+    directory: str | Path,
+    mode: str = "fast",
+    max_proposals: int | None = None,
+    min_size: int = 10,
+) -> None:
     from PIL import Image
 
     directory = Path(directory)

@@ -1,8 +1,11 @@
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from .boxes import as_boxes, box_iou, clip_boxes
 from .utils import sha256
@@ -28,9 +31,11 @@ class Record:
 class VOCDetection:
     """Read an extracted VOC2007/VOC2012 directory without downloading implicitly."""
 
-    classes = VOC_CLASSES
+    classes: tuple[str, ...] = VOC_CLASSES
 
-    def __init__(self, root, split="trainval", limit=None):
+    def __init__(
+        self, root: str | Path, split: str = "trainval", limit: int | None = None
+    ) -> None:
         self.root = Path(root).resolve()
         self.split = split
         split_file = self.root / "ImageSets" / "Main" / f"{split}.txt"
@@ -44,14 +49,14 @@ class VOCDetection:
         if not self.ids or len(self.ids) != len(set(self.ids)):
             raise ValueError("VOC split is empty or contains duplicate image IDs")
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.ids)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Record]:
         for i in range(len(self)):
             yield self[i]
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> Record:
         image_id = self.ids[index]
         xml_path = self.root / "Annotations" / f"{image_id}.xml"
         xml = ET.parse(xml_path).getroot()
@@ -73,7 +78,7 @@ class VOCDetection:
         return Record(image_id, self.root / "JPEGImages" / f"{image_id}.jpg", width, height,
                       boxes, np.asarray(labels, np.int64), np.asarray(difficult, bool))
 
-    def identity(self):
+    def identity(self) -> dict[str, Any]:
         return {"root": str(self.root), "split": self.split, "ids": self.ids,
                 "annotations": [sha256(self.root / "Annotations" / f"{i}.xml") for i in self.ids],
                 "images": [[(self.root / "JPEGImages" / f"{i}.jpg").stat().st_size,
@@ -81,7 +86,7 @@ class VOCDetection:
                            for i in self.ids]}
 
 
-def load_proposals(directory, record):
+def load_proposals(directory: str | Path, record: Record) -> np.ndarray:
     path = Path(directory) / f"{record.image_id}.npz"
     if not path.exists():
         raise FileNotFoundError(f"Missing {path}; run the proposals stage first.")
@@ -93,7 +98,9 @@ def load_proposals(directory, record):
     return boxes[(boxes[:, 2:] > boxes[:, :2]).all(1)]
 
 
-def training_rois(record, proposals, num_classes=20):
+def training_rois(
+    record: Record, proposals: ArrayLike, num_classes: int = 20
+) -> dict[str, np.ndarray]:
     """As in the author's roidb, all GT (including difficult) participates in training."""
     boxes = np.concatenate((record.boxes, as_boxes(proposals)))
     gt_classes = np.zeros(len(boxes), np.int64)

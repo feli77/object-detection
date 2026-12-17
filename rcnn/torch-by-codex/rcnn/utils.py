@@ -3,12 +3,13 @@ import json
 import os
 import random
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 
 
-def seed_everything(seed):
+def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -16,13 +17,13 @@ def seed_everything(seed):
         torch.cuda.manual_seed_all(seed)
 
 
-def device_for(name="auto"):
+def device_for(name: str = "auto") -> torch.device:
     if name == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return torch.device(name)
 
 
-def sha256(path):
+def sha256(path: str | Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
@@ -30,7 +31,7 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def save_json(path, value):
+def save_json(path: str | Path, value: Any) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -38,7 +39,7 @@ def save_json(path, value):
     os.replace(tmp, path)
 
 
-def save_npz(path, **values):
+def save_npz(path: str | Path, **values: Any) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -47,7 +48,7 @@ def save_npz(path, **values):
     os.replace(tmp, path)
 
 
-def save_torch(path, value):
+def save_torch(path: str | Path, value: Any) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -55,7 +56,7 @@ def save_torch(path, value):
     os.replace(tmp, path)
 
 
-def check_manifest(directory, expected):
+def check_manifest(directory: str | Path, expected: dict[str, Any]) -> None:
     """Refuse stale caches; never silently mix different networks or datasets."""
     directory = Path(directory)
     path = directory / "manifest.json"

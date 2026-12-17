@@ -1,11 +1,16 @@
+from collections.abc import Sequence
+
 import torch
+from torch import Tensor
 from torch.nn import functional as F
 from torchvision.ops import box_iou
 
 from boxes import centers_in_image, encode_boxes
 
 
-def focal_loss(logits, targets, alpha=0.25, gamma=2.0):
+def focal_loss(
+    logits: Tensor, targets: Tensor, alpha: float = 0.25, gamma: float = 2.0
+) -> Tensor:
     """逐元素计算 sigmoid Focal Loss，targets 是布尔张量。"""
     # p_t 是模型为真实标签给出的概率。用 logits 稳定地计算 -log(p_t) 和 1-p_t。
     signed_logits = torch.where(targets, logits, -logits)
@@ -15,7 +20,7 @@ def focal_loss(logits, targets, alpha=0.25, gamma=2.0):
     return alpha_t * modulating_factor * cross_entropy
 
 
-def match_anchors(anchors, gt_boxes):
+def match_anchors(anchors: Tensor, gt_boxes: Tensor) -> Tensor:
     """返回每个 anchor 匹配的 GT 索引，-1 表示背景，-2 表示忽略。"""
     if len(gt_boxes) == 0:
         return torch.full((len(anchors),), -1, dtype=torch.long, device=anchors.device)
@@ -26,7 +31,13 @@ def match_anchors(anchors, gt_boxes):
     return matches
 
 
-def retinanet_loss(anchors, logits, deltas, targets, image_sizes):
+def retinanet_loss(
+    anchors: Sequence[Tensor],
+    logits: Sequence[Tensor],
+    deltas: Sequence[Tensor],
+    targets: Sequence[dict[str, Tensor]],
+    image_sizes: Sequence[tuple[int, int]],
+) -> dict[str, Tensor]:
     anchors = torch.cat(anchors)
     logits = torch.cat(logits, dim=1)
     deltas = torch.cat(deltas, dim=1)

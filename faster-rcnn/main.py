@@ -1,9 +1,11 @@
 import argparse
 import random
+from collections.abc import Iterator
 from pathlib import Path
 
 import torch
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
+from torch import Tensor
 from torch.utils.data import DataLoader
 
 from data import VOC_CLASSES, VOC2007, prepare_image, read_image
@@ -11,18 +13,18 @@ from evaluate import evaluate_voc2007
 from model import FasterRCNN
 
 
-def seed_everything(seed):
+def seed_everything(seed: int) -> None:
     random.seed(seed)
     torch.manual_seed(seed)
 
 
-def shuffled_images(dataset):
+def shuffled_images(dataset: VOC2007) -> Iterator[tuple[Image.Image, dict[str, Tensor]]]:
     loader = DataLoader(dataset, batch_size=None, shuffle=True)
     while True:
         yield from loader
 
 
-def train(args):
+def train(args: argparse.Namespace) -> None:
     seed_everything(args.seed)
     dataset = VOC2007(args.voc_root, "trainval")
     images = shuffled_images(dataset)
@@ -61,14 +63,14 @@ def train(args):
             torch.save(model.state_dict(), args.output)
 
 
-def load_detector(args):
+def load_detector(args: argparse.Namespace) -> FasterRCNN:
     model = FasterRCNN()
     model.load_state_dict(torch.load(args.checkpoint, map_location="cpu", weights_only=True))
     return model.to(args.device).eval()
 
 
 @torch.inference_mode()
-def detect(model, image, args):
+def detect(model: FasterRCNN, image: Image.Image, args: argparse.Namespace) -> dict[str, Tensor]:
     tensor, xyxy_scale, scale, _ = prepare_image(image, args.short_side)
     result = model(tensor.to(args.device), image_scale=scale, score_threshold=args.score_threshold)
     result = {key: value.cpu() for key, value in result.items()}
@@ -76,7 +78,7 @@ def detect(model, image, args):
     return result
 
 
-def evaluate(args):
+def evaluate(args: argparse.Namespace) -> None:
     dataset = VOC2007(args.voc_root, "test")
     model = load_detector(args)
     predictions = []
@@ -91,7 +93,7 @@ def evaluate(args):
         print(f"VOC 2007 mAP@0.5: {sum(ap.values()) / len(ap):.2%}")
 
 
-def predict(args):
+def predict(args: argparse.Namespace) -> None:
     model = load_detector(args)
     image = read_image(args.image)
     result = detect(model, image, args)
@@ -104,7 +106,7 @@ def predict(args):
     print(f"{len(result['boxes'])} detections → {args.output}")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Faster R-CNN on PASCAL VOC 2007")
     commands = parser.add_subparsers(dest="command", required=True)
     training = commands.add_parser("train")

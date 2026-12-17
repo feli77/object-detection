@@ -1,16 +1,21 @@
+from collections.abc import Sequence
+from typing import Any
+
 import torch
 from scipy.optimize import linear_sum_assignment
-from torch import nn
+from torch import Tensor, nn
 from torch.nn import functional as F
 from torchvision.ops import box_convert, generalized_box_iou
 
 
-def cxcywh_to_xyxy(boxes):
+def cxcywh_to_xyxy(boxes: Tensor) -> Tensor:
     return box_convert(boxes, in_fmt="cxcywh", out_fmt="xyxy")
 
 
 @torch.no_grad()
-def hungarian_match(outputs, targets):
+def hungarian_match(
+    outputs: dict[str, Any], targets: Sequence[dict[str, Tensor]]
+) -> list[tuple[Tensor, Tensor]]:
     """为每张图返回一对下标，分别索引预测槽位和与之匹配的真值。"""
     matches = []
     probabilities = outputs["pred_logits"].softmax(dim=-1)
@@ -29,14 +34,16 @@ def hungarian_match(outputs, targets):
 
 
 class SetCriterion(nn.Module):
-    def __init__(self, num_classes=91):
+    class_weights: Tensor
+
+    def __init__(self, num_classes: int = 91) -> None:
         super().__init__()
         self.no_object = num_classes
         class_weights = torch.ones(num_classes + 1)
         class_weights[self.no_object] = 0.1
         self.register_buffer("class_weights", class_weights)
 
-    def forward(self, outputs, targets):
+    def forward(self, outputs: dict[str, Any], targets: Sequence[dict[str, Tensor]]) -> Tensor:
         num_boxes = max(sum(len(target["labels"]) for target in targets), 1)
         loss = self.layer_loss(outputs, targets, num_boxes)
         # 共享预测头的每一层各自重新匹配，再加上同样的损失。
@@ -44,7 +51,7 @@ class SetCriterion(nn.Module):
             loss = loss + self.layer_loss(auxiliary, targets, num_boxes)
         return loss
 
-    def layer_loss(self, outputs, targets, num_boxes):
+    def layer_loss(self, outputs: dict[str, Any], targets: Sequence[dict[str, Tensor]], num_boxes: int) -> Tensor:
         logits, boxes = outputs["pred_logits"], outputs["pred_boxes"]
         matches = hungarian_match(outputs, targets)
         # 未匹配的槽位只接受 no-object 分类监督。

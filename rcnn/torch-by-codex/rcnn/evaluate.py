@@ -1,15 +1,23 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 from PIL import Image
 from tqdm import tqdm
 
 from .boxes import as_boxes, box_iou
-from .data import load_proposals
+from .data import Record, VOCDetection, load_proposals
 from .utils import save_json
 
+if TYPE_CHECKING:
+    from .detector import Detector
 
-def voc_ap(recall, precision, use_07_metric=True):
+
+def voc_ap(recall: ArrayLike, precision: ArrayLike, use_07_metric: bool = True) -> float:
     recall, precision = np.asarray(recall), np.asarray(precision)
     if use_07_metric:
         return float(sum(precision[recall >= t].max() if np.any(recall >= t) else 0
@@ -21,7 +29,13 @@ def voc_ap(recall, precision, use_07_metric=True):
     return float(np.sum((mrec[indices + 1] - mrec[indices]) * mpre[indices + 1]))
 
 
-def evaluate_detections(records, predictions, classes, use_07_metric=True, iou_threshold=0.5):
+def evaluate_detections(
+    records: Iterable[Record],
+    predictions: Mapping[str, Sequence[dict[str, Any]]],
+    classes: Sequence[str],
+    use_07_metric: bool = True,
+    iou_threshold: float = 0.5,
+) -> dict[str, Any]:
     records = list(records)
     ids = {r.image_id for r in records}
     if set(predictions) != ids:
@@ -65,7 +79,11 @@ def evaluate_detections(records, predictions, classes, use_07_metric=True, iou_t
                 "iou_threshold": iou_threshold, "num_images": len(records), "evaluated_classes": len(aps)}
 
 
-def export_voc(predictions, classes, output):
+def export_voc(
+    predictions: Mapping[str, Sequence[dict[str, Any]]],
+    classes: Sequence[str],
+    output: str | Path,
+) -> None:
     """Convert internal half-open coordinates back to VOC one-based inclusive boxes."""
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -81,9 +99,18 @@ def export_voc(predictions, classes, output):
         (output / f"det_{name}.txt").write_text("".join(lines))
 
 
-def evaluate_dataset(detector, dataset, output, proposals=None, use_07_metric=True,
-                     score_threshold=-float("inf"), nms_threshold=0.3, mode="fast",
-                     max_proposals=None, min_size=10):
+def evaluate_dataset(
+    detector: Detector,
+    dataset: VOCDetection,
+    output: str | Path,
+    proposals: str | Path | None = None,
+    use_07_metric: bool = True,
+    score_threshold: float = -float("inf"),
+    nms_threshold: float = 0.3,
+    mode: str = "fast",
+    max_proposals: int | None = None,
+    min_size: int = 10,
+) -> dict[str, Any]:
     predictions = {}
     for record in tqdm(dataset, desc="Detect evaluation split"):
         # No training_rois call: evaluation must never append GT boxes to proposals.

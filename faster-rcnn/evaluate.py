@@ -1,10 +1,15 @@
+from collections.abc import Sequence
+
 import torch
+from torch import Tensor
 from torchvision.ops import box_iou
 
 from data import VOC_CLASSES
 
 
-def evaluate_voc2007(annotations, predictions):
+def evaluate_voc2007(
+    annotations: Sequence[dict[str, Tensor]], predictions: Sequence[dict[str, Tensor]]
+) -> dict[str, float]:
     """每类按置信度遍历检测结果，按 VOC 2007 规则计算 AP@0.5。"""
     average_precision = {}
     for label, name in enumerate(VOC_CLASSES[1:], start=1):

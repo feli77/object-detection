@@ -1,7 +1,11 @@
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
-from PIL import ImageDraw
+import torch
+from numpy.typing import ArrayLike
+from PIL import Image, ImageDraw
 
 from .boxes import as_boxes, clip_boxes, decode_boxes, nms
 from .model import extract_regions, load_cnn
@@ -11,14 +15,21 @@ from .utils import sha256
 
 
 class Detector:
-    def __init__(self, checkpoint, svm, bbox, device, batch_size=128):
+    def __init__(
+        self,
+        checkpoint: str | Path,
+        svm: str | Path,
+        bbox: str | Path | None,
+        device: str | torch.device,
+        batch_size: int = 128,
+    ) -> None:
         self.model, metadata = load_cnn(checkpoint, device)
         self.classes = metadata["classes"]
         self.device, self.batch_size = device, batch_size
         digest = sha256(checkpoint)
         with np.load(svm, allow_pickle=False) as data:
             self.svm = dict(data)
-        self.bbox = None
+        self.bbox: dict[str, np.ndarray] | None = None
         if bbox:
             with np.load(bbox, allow_pickle=False) as data:
                 self.bbox = dict(data)
@@ -33,8 +44,16 @@ class Detector:
                 and self.svm["cache_sha256"].item() != self.bbox["cache_sha256"].item()):
             raise ValueError("SVM and regressor were trained on different feature caches")
 
-    def predict(self, image, boxes=None, score_threshold=0.0, nms_threshold=0.3,
-                mode="fast", max_proposals=None, min_size=10):
+    def predict(
+        self,
+        image: Image.Image,
+        boxes: ArrayLike | None = None,
+        score_threshold: float = 0.0,
+        nms_threshold: float = 0.3,
+        mode: str = "fast",
+        max_proposals: int | None = None,
+        min_size: int = 10,
+    ) -> list[dict[str, Any]]:
         image = image.convert("RGB")
         if not 0 <= nms_threshold <= 1:
             raise ValueError("NMS threshold must lie in [0,1]")
@@ -64,7 +83,9 @@ class Detector:
         return sorted(detections, key=lambda d: -d["score"])
 
 
-def draw_detections(image, detections, output):
+def draw_detections(
+    image: Image.Image, detections: Sequence[dict[str, Any]], output: str | Path
+) -> None:
     image = image.convert("RGB").copy()
     draw = ImageDraw.Draw(image)
     for detection in detections:

@@ -1,33 +1,48 @@
+from __future__ import annotations
+
 import json
 import time
+from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
 import torch
 from PIL import Image
-from torch import nn
+from torch import Tensor, nn
 from torch.utils.data import DataLoader, Dataset, Sampler
 from tqdm import tqdm
 
-from .data import load_proposals, training_rois
+from .data import Record, VOCDetection, load_proposals, training_rois
 from .model import RCNN, WarpCrop
 from .utils import save_torch, seed_everything, sha256
 
+if TYPE_CHECKING:
+    from .caffenet import CaffeCrop
+
 
 @lru_cache(maxsize=8)
-def load_image(path, architecture="torchvision-alexnet"):
+def load_image(
+    path: str | Path, architecture: str = "torchvision-alexnet"
+) -> Image.Image | np.ndarray:
     if architecture == "caffenet":
         return cv2.imread(str(path), cv2.IMREAD_COLOR)
     with Image.open(path) as image:
         return image.convert("RGB")
 
 
-class RegionDataset(Dataset):
-    def __init__(self, dataset, proposals, cropper=None, architecture="torchvision-alexnet"):
+class RegionDataset(Dataset[tuple[Tensor, int]]):
+    def __init__(
+        self,
+        dataset: Iterable[Record],
+        proposals: str | Path,
+        cropper: WarpCrop | CaffeCrop | None = None,
+        architecture: str = "torchvision-alexnet",
+    ) -> None:
         self.records = list(dataset)
-        self.rois = []
+        self.rois: list[dict[str, np.ndarray]] = []
         for record in self.records:
             rois = training_rois(record, load_proposals(proposals, record))
             if architecture == "caffenet":
@@ -43,10 +58,10 @@ class RegionDataset(Dataset):
         self.cropper = cropper or WarpCrop()
         self.architecture = architecture
 
-    def __len__(self):
+    def __len__(self) -> int:
         return int(self.offsets[-1])
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> tuple[Tensor, int]:
         record_index = int(np.searchsorted(self.offsets, index, side="right") - 1)
         roi_index = int(index - self.offsets[record_index])
         rois = self.rois[record_index]
@@ -56,10 +71,17 @@ class RegionDataset(Dataset):
         return crop, int(rois["labels"][roi_index])
 
 
-class BalancedBatchSampler(Sampler):
+class BalancedBatchSampler(Sampler[list[int]]):
     """Sample globally over windows, with replacement, 25% foreground per batch."""
 
-    def __init__(self, positive, negative, batch_size=128, steps=70000, seed=0):
+    def __init__(
+        self,
+        positive: np.ndarray,
+        negative: np.ndarray,
+        batch_size: int = 128,
+        steps: int = 70000,
+        seed: int = 0,
+    ) -> None:
         if batch_size < 4 or batch_size % 4:
             raise ValueError("batch_size must be a positive multiple of 4")
         if steps < 1 or not len(positive) or not len(negative):
@@ -67,10 +89,10 @@ class BalancedBatchSampler(Sampler):
         self.positive, self.negative = positive, negative
         self.batch_size, self.steps, self.seed = batch_size, steps, seed
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.steps
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[list[int]]:
         rng = np.random.default_rng(self.seed)
         for _ in range(self.steps):
             p = rng.choice(self.positive, self.batch_size // 4, replace=True)
@@ -78,9 +100,23 @@ class BalancedBatchSampler(Sampler):
             yield rng.permutation(np.concatenate((p, n))).tolist()
 
 
-def finetune(dataset, proposals, output, device, steps=70000, batch_size=128,
-             lr=0.001, step_size=20000, workers=4, seed=0, pretrained=True,
-             resume=None, save_every=1000, architecture="torchvision-alexnet", initialization=None):
+def finetune(
+    dataset: VOCDetection,
+    proposals: str | Path,
+    output: str | Path,
+    device: torch.device,
+    steps: int = 70000,
+    batch_size: int = 128,
+    lr: float = 0.001,
+    step_size: int = 20000,
+    workers: int = 4,
+    seed: int = 0,
+    pretrained: bool = True,
+    resume: str | Path | None = None,
+    save_every: int = 1000,
+    architecture: str = "torchvision-alexnet",
+    initialization: str | Path | None = None,
+) -> None:
     if steps < 1 or step_size < 1 or save_every < 1 or workers < 0 or lr <= 0:
         raise ValueError("Invalid training schedule")
     seed_everything(seed)

@@ -26,7 +26,7 @@ def preprocess_image(image: Image.Image, short_side: int = 800, max_size: int = 
 
 
 class CocoDetection(TorchvisionCocoDetection):
-    def __init__(self, root: str | Path, split: str, *, short_side: int = 800, max_size: int = 1333):
+    def __init__(self, root: str | Path, split: str, *, short_side: int = 800, max_size: int = 1333) -> None:
         root = Path(root)
         super().__init__(root / f"{split}2017", root / "annotations" / f"instances_{split}2017.json")
         self.is_train = split == "train"

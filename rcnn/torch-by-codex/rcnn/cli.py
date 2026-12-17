@@ -1,27 +1,28 @@
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 
-def parser():
+def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Original multi-stage R-CNN in PyTorch")
     commands = p.add_subparsers(dest="command", required=True)
 
-    def dataset_options(cmd):
+    def dataset_options(cmd: argparse.ArgumentParser) -> None:
         cmd.add_argument("--voc-root", required=True, help="Extracted VOC2007/VOC2012 directory")
         cmd.add_argument("--split", default="trainval")
         cmd.add_argument("--limit", type=int, help="First N images, for debugging only")
 
-    def compute_options(cmd):
+    def compute_options(cmd: argparse.ArgumentParser) -> None:
         cmd.add_argument("--device", default="auto", help="auto, cpu, cuda or cuda:0")
         cmd.add_argument("--batch-size", type=int, default=128)
 
-    def search_options(cmd):
+    def search_options(cmd: argparse.ArgumentParser) -> None:
         cmd.add_argument("--mode", choices=("fast", "quality"), default="fast")
         cmd.add_argument("--max-proposals", type=int, help="Optional proposal count limit")
         cmd.add_argument("--min-size", type=int, default=10)
 
-    def detector_options(cmd):
+    def detector_options(cmd: argparse.ArgumentParser) -> None:
         compute_options(cmd)
         cmd.add_argument("--checkpoint", required=True)
         cmd.add_argument("--svm", required=True)
@@ -97,7 +98,7 @@ def parser():
     return p
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> None:
     args = parser().parse_args(argv)
     if args.command == "download-voc":
         from torchvision.datasets import VOCDetection as TorchVOC

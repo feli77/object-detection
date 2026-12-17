@@ -1,5 +1,5 @@
 import torch
-from torch import nn
+from torch import Tensor, nn
 from torch.nn import functional as F
 from torchvision.ops import box_iou, clip_boxes_to_image, nms, remove_small_boxes
 
@@ -7,7 +7,7 @@ from boxes import decode_boxes, encode_boxes, grid_anchors, sample_labels
 
 
 class RegionProposalNetwork(nn.Module):
-    def __init__(self, channels, stride):
+    def __init__(self, channels: int, stride: int) -> None:
         super().__init__()
         self.stride = stride
         self.conv = nn.Conv2d(channels, 512, kernel_size=3, padding=1)
@@ -17,7 +17,13 @@ class RegionProposalNetwork(nn.Module):
             nn.init.normal_(layer.weight, std=0.01)
             nn.init.zeros_(layer.bias)
 
-    def forward(self, features, image_size, target_boxes, image_scale):
+    def forward(
+        self,
+        features: Tensor,
+        image_size: tuple[int, int],
+        target_boxes: Tensor | None,
+        image_scale: float,
+    ) -> tuple[Tensor, dict[str, Tensor]]:
         hidden = F.relu(self.conv(features))
         # H、W、anchor 的展平顺序必须和 grid_anchors 一致。
         logits = self.objectness(hidden).permute(0, 2, 3, 1).reshape(-1, 2)
@@ -28,7 +34,14 @@ class RegionProposalNetwork(nn.Module):
         return proposals, losses
 
     @torch.no_grad()
-    def propose(self, anchors, logits, deltas, image_size, image_scale):
+    def propose(
+        self,
+        anchors: Tensor,
+        logits: Tensor,
+        deltas: Tensor,
+        image_size: tuple[int, int],
+        image_scale: float,
+    ) -> Tensor:
         # 近似联合训练：检测头使用 proposal，但不对 proposal 坐标反传。
         before_nms, after_nms = (12000, 2000) if self.training else (6000, 300)
         scores = logits.softmax(dim=1)[:, 1]
@@ -39,7 +52,14 @@ class RegionProposalNetwork(nn.Module):
         boxes, scores = boxes[keep], scores[keep]
         return boxes[nms(boxes, scores, 0.7)[:after_nms]]
 
-    def losses(self, anchors, logits, deltas, image_size, target_boxes):
+    def losses(
+        self,
+        anchors: Tensor,
+        logits: Tensor,
+        deltas: Tensor,
+        image_size: tuple[int, int],
+        target_boxes: Tensor,
+    ) -> dict[str, Tensor]:
         height, width = image_size
         # 越界 anchor 不参与损失，但仍可产生 proposal。
         inside = ((anchors[:, :2] >= 0).all(dim=1)

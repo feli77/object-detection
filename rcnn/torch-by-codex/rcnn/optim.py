@@ -1,14 +1,15 @@
 import torch
+from torch.optim.optimizer import ParamsT
 
 
 class CaffeSGD(torch.optim.Optimizer):
     """Caffe v0.999 stores learning-rate-scaled updates in its momentum history."""
 
-    def __init__(self, params, momentum=0.9):
+    def __init__(self, params: ParamsT, momentum: float = 0.9) -> None:
         super().__init__(params, {"momentum": momentum, "weight_decay": 0.0})
 
     @torch.no_grad()
-    def step(self):
+    def step(self) -> None:
         for group in self.param_groups:
             for parameter in group["params"]:
                 if parameter.grad is None:

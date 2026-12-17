@@ -1,4 +1,4 @@
-from torch import nn
+from torch import Tensor, nn
 from torchvision.models import VGG16_Weights, vgg16
 
 from roi_head import RoIHead
@@ -6,7 +6,7 @@ from rpn import RegionProposalNetwork
 
 
 class FasterRCNN(nn.Module):
-    def __init__(self, num_classes=21, pretrained=False):
+    def __init__(self, num_classes: int = 21, pretrained: bool = False) -> None:
         super().__init__()
         vgg = vgg16(weights=VGG16_Weights.IMAGENET1K_V1 if pretrained else None, init_weights=False)
         self.backbone = vgg.features[:-1]  # 保留到 conv5_3 + ReLU，不做第五次池化。
@@ -18,7 +18,14 @@ class FasterRCNN(nn.Module):
         self.rpn = RegionProposalNetwork(channels=512, stride=stride)
         self.roi_head = RoIHead(vgg.classifier[:-1], num_classes, stride)
 
-    def forward(self, image, target=None, *, image_scale=1.0, score_threshold=0.05):
+    def forward(
+        self,
+        image: Tensor,
+        target: dict[str, Tensor] | None = None,
+        *,
+        image_scale: float = 1.0,
+        score_threshold: float = 0.05,
+    ) -> dict[str, Tensor]:
         """输入单张 [3, H, W] 图像；训练返回四项损失，推理返回检测结果。"""
         if self.training and target is None:
             raise ValueError("Training requires a target with boxes and labels.")

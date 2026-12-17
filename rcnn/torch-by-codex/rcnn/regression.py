@@ -1,12 +1,23 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 import numpy as np
+from numpy.typing import ArrayLike
 from sklearn.linear_model import Ridge
 from tqdm import tqdm
 
 from .boxes import encode_boxes
 from .utils import save_npz
 
+if TYPE_CHECKING:
+    from .features import FeatureCache
 
-def fit_regressor(features, targets, alpha=1000.0):
+
+def fit_regressor(
+    features: ArrayLike, targets: ArrayLike, alpha: float = 1000.0
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Original target whitening and a regularized constant feature; LSQR saves RAM."""
     x = np.asarray(features, np.float32)
     y = np.asarray(targets, np.float64)
@@ -22,11 +33,13 @@ def fit_regressor(features, targets, alpha=1000.0):
     return model.coef_.T.astype(np.float32), mu.astype(np.float32), inverse.astype(np.float32)
 
 
-def predict_deltas(features, weights, mean, inverse):
+def predict_deltas(
+    features: np.ndarray, weights: np.ndarray, mean: np.ndarray, inverse: np.ndarray
+) -> np.ndarray:
     return (features @ weights[:-1] + weights[-1]) @ inverse + mean
 
 
-def train_regressors(cache, output, alpha=1000.0):
+def train_regressors(cache: FeatureCache, output: str | Path, alpha: float = 1000.0) -> None:
     if alpha <= 0:
         raise ValueError("Ridge alpha must be positive")
     features = [[] for _ in cache.classes]

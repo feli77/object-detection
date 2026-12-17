@@ -1,13 +1,14 @@
 """All internal boxes are zero-based, continuous, half-open [x1,y1,x2,y2]."""
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 
-def as_boxes(boxes):
+def as_boxes(boxes: ArrayLike) -> np.ndarray:
     return np.asarray(boxes, dtype=np.float32).reshape(-1, 4)
 
 
-def box_iou(a, b):
+def box_iou(a: ArrayLike, b: ArrayLike) -> np.ndarray:
     a, b = as_boxes(a), as_boxes(b)
     lt = np.maximum(a[:, None, :2], b[None, :, :2])
     rb = np.minimum(a[:, None, 2:], b[None, :, 2:])
@@ -18,14 +19,14 @@ def box_iou(a, b):
     return inter / np.maximum(area_a[:, None] + area_b[None, :] - inter, 1e-8)
 
 
-def clip_boxes(boxes, width, height):
+def clip_boxes(boxes: ArrayLike, width: float, height: float) -> np.ndarray:
     result = as_boxes(boxes).copy()
     result[:, 0::2] = np.clip(result[:, 0::2], 0, width)
     result[:, 1::2] = np.clip(result[:, 1::2], 0, height)
     return result
 
 
-def encode_boxes(src, target):
+def encode_boxes(src: ArrayLike, target: ArrayLike) -> np.ndarray:
     src, target = as_boxes(src), as_boxes(target)
     wh = np.maximum(src[:, 2:] - src[:, :2], 1e-8)
     gt_wh = np.maximum(target[:, 2:] - target[:, :2], 1e-8)
@@ -34,7 +35,7 @@ def encode_boxes(src, target):
     return np.concatenate(((gt_center - center) / wh, np.log(gt_wh / wh)), axis=1)
 
 
-def decode_boxes(src, deltas):
+def decode_boxes(src: ArrayLike, deltas: ArrayLike) -> np.ndarray:
     src, deltas = as_boxes(src), as_boxes(deltas)
     wh = src[:, 2:] - src[:, :2]
     center = (src[:, :2] + src[:, 2:]) / 2 + deltas[:, :2] * wh
@@ -42,7 +43,7 @@ def decode_boxes(src, deltas):
     return np.concatenate((center - pred_wh / 2, center + pred_wh / 2), axis=1)
 
 
-def nms(boxes, scores, threshold=0.3):
+def nms(boxes: ArrayLike, scores: ArrayLike, threshold: float = 0.3) -> np.ndarray:
     boxes = as_boxes(boxes)
     order = np.argsort(-np.asarray(scores), kind="stable")
     keep = []

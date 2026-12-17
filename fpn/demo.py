@@ -1,4 +1,5 @@
 import torch
+from torch import Tensor
 from torchvision.models import ResNet50_Weights
 from torchvision.models.detection import FasterRCNN
 from torchvision.models.detection.anchor_utils import AnchorGenerator
@@ -8,7 +9,12 @@ from fpn import ResNet50FPN
 
 
 class PyramidRoIAlign(MultiScaleRoIAlign):
-    def forward(self, features, boxes, image_shapes):
+    def forward(
+        self,
+        features: dict[str, Tensor],
+        boxes: list[Tensor],
+        image_shapes: list[tuple[int, int]],
+    ) -> Tensor:
         # Torchvision 用图像尺寸推断特征步长。P2 的高宽乘 4 得到填充后的尺寸。
         height, width = features["p2"].shape[-2:]
         return super().forward(features, boxes, [(height * 4, width * 4)])

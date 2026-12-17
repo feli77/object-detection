@@ -1,8 +1,10 @@
 import math
 from collections import OrderedDict
+from pathlib import Path
+from typing import Any
 
 import torch
-from torch import nn
+from torch import Tensor, nn
 from torch.nn import functional as F
 from torchvision.models import ResNet50_Weights, resnet50
 from torchvision.ops import FrozenBatchNorm2d, box_convert
@@ -13,7 +15,7 @@ from .transformer import Transformer
 OFFICIAL_WEIGHTS = "https://dl.fbaipublicfiles.com/detr/detr-r50-e632da11.pth"
 
 
-def sine_position_embedding(padding_mask, hidden_dim):
+def sine_position_embedding(padding_mask: Tensor, hidden_dim: int) -> Tensor:
     # 沿两个轴分别数有效格点，再把坐标归一化到 [0, 2π]。
     valid = ~padding_mask
     y = valid.cumsum(1, dtype=torch.float32)
@@ -32,7 +34,7 @@ def sine_position_embedding(padding_mask, hidden_dim):
 
 
 class BoxHead(nn.Module):
-    def __init__(self, hidden_dim):
+    def __init__(self, hidden_dim: int) -> None:
         super().__init__()
         self.layers = nn.ModuleList([
             nn.Linear(hidden_dim, hidden_dim),
@@ -40,14 +42,14 @@ class BoxHead(nn.Module):
             nn.Linear(hidden_dim, 4),
         ])
 
-    def forward(self, features):
+    def forward(self, features: Tensor) -> Tensor:
         for layer in self.layers[:-1]:
             features = layer(features).relu()
         return self.layers[-1](features).sigmoid()
 
 
 class DETR(nn.Module):
-    def __init__(self, num_classes=91, num_queries=100, *, pretrained_backbone=False):
+    def __init__(self, num_classes: int = 91, num_queries: int = 100, *, pretrained_backbone: bool = False) -> None:
         super().__init__()
         weights = ResNet50_Weights.IMAGENET1K_V1 if pretrained_backbone else None
         resnet = resnet50(weights=weights, norm_layer=FrozenBatchNorm2d)
@@ -64,7 +66,7 @@ class DETR(nn.Module):
         self.class_embed = nn.Linear(self.hidden_dim, num_classes + 1)
         self.bbox_embed = BoxHead(self.hidden_dim)
 
-    def forward(self, images, padding_mask):
+    def forward(self, images: Tensor, padding_mask: Tensor) -> dict[str, Any]:
         features = self.input_proj(self.backbone(images))
         # 将像素级 mask 对齐到特征图，每个格点对应一个 attention token。
         mask = F.interpolate(padding_mask[:, None].float(), size=features.shape[-2:])[:, 0].bool()
@@ -84,7 +86,7 @@ class DETR(nn.Module):
         }
 
 
-def load_detector(checkpoint):
+def load_detector(checkpoint: str | Path) -> DETR:
     model = DETR()
     if checkpoint == "official":
         checkpoint = torch.hub.load_state_dict_from_url(
@@ -105,7 +107,7 @@ def load_detector(checkpoint):
     return model
 
 
-def postprocess(outputs, image_sizes):
+def postprocess(outputs: dict[str, Any], image_sizes: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     """将归一化框还原成原图的 xyxy 像素坐标。image_sizes 按 (高, 宽) 排列。"""
     # 概率包含 no-object，但预测类别只从前景类别中选取。
     scores, labels = outputs["pred_logits"].softmax(dim=-1)[..., :-1].max(dim=-1)

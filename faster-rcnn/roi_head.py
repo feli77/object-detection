@@ -1,5 +1,5 @@
 import torch
-from torch import nn
+from torch import Tensor, nn
 from torch.nn import functional as F
 from torchvision.ops import batched_nms, box_iou, clip_boxes_to_image, remove_small_boxes, roi_pool
 
@@ -7,7 +7,9 @@ from boxes import decode_boxes, encode_boxes, sample_labels
 
 
 class RoIHead(nn.Module):
-    def __init__(self, classifier, num_classes, stride):
+    box_std: Tensor
+
+    def __init__(self, classifier: nn.Module, num_classes: int, stride: int) -> None:
         super().__init__()
         self.classifier = classifier  # ImageNet VGG-16 的 fc6、fc7，去掉最后的分类层。
         self.num_classes = num_classes  # 含背景类 0。
@@ -20,7 +22,7 @@ class RoIHead(nn.Module):
         nn.init.zeros_(self.class_logits.bias)
         nn.init.zeros_(self.box_deltas.bias)
 
-    def forward(self, features, proposals):
+    def forward(self, features: Tensor, proposals: Tensor) -> tuple[Tensor, Tensor]:
         # torchvision 的 RoI Pool 使用闭区间终点，转换后再投影到特征图。
         pool_boxes = proposals - proposals.new_tensor([0, 0, 1, 1])
         pooled = roi_pool(features, [pool_boxes], output_size=(7, 7), spatial_scale=1 / self.stride)
@@ -29,7 +31,7 @@ class RoIHead(nn.Module):
         deltas = self.box_deltas(hidden).reshape(len(proposals), self.num_classes, 4)
         return logits, deltas
 
-    def sample(self, proposals, target):
+    def sample(self, proposals: Tensor, target: dict[str, Tensor]) -> tuple[Tensor, Tensor, Tensor]:
         gt_boxes = target["boxes"]
         # 拼入真值框，RPN 训练早期也有前景 RoI 可供采样。
         proposals = torch.cat((proposals, gt_boxes))
@@ -46,7 +48,9 @@ class RoIHead(nn.Module):
         sampled = sample_labels(labels, total=128, max_positive=32)
         return proposals[sampled], labels[sampled], regression_targets[sampled]
 
-    def losses(self, logits, deltas, labels, regression_targets):
+    def losses(
+        self, logits: Tensor, deltas: Tensor, labels: Tensor, regression_targets: Tensor
+    ) -> dict[str, Tensor]:
         positive = torch.where(labels > 0)[0]
         normalizer = max(len(labels), 1)
         return {
@@ -56,7 +60,14 @@ class RoIHead(nn.Module):
             ) / normalizer,
         }
 
-    def detect(self, proposals, logits, deltas, image_size, score_threshold):
+    def detect(
+        self,
+        proposals: Tensor,
+        logits: Tensor,
+        deltas: Tensor,
+        image_size: tuple[int, int],
+        score_threshold: float,
+    ) -> dict[str, Tensor]:
         # 每个 proposal 有一套按类别区分的框；丢弃背景类。
         scores = logits.softmax(dim=1)[:, 1:]
         roi_indices, class_indices = torch.where(scores > score_threshold)

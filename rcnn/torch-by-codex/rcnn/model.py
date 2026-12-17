@@ -1,11 +1,20 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 import torch
+from numpy.typing import ArrayLike
 from PIL import Image
-from torch import nn
+from torch import Tensor, nn
 from torchvision.models import AlexNet_Weights, alexnet
 from torchvision.transforms import functional as TF
 
 from .utils import sha256
+
+if TYPE_CHECKING:
+    from .caffenet import CaffeNet
 
 PREPROCESS = {"size": 227, "padding": 16, "mean": [0.485, 0.456, 0.406],
               "std": [0.229, 0.224, 0.225], "version": 1}
@@ -14,12 +23,12 @@ PREPROCESS = {"size": 227, "padding": 16, "mean": [0.485, 0.456, 0.406],
 class WarpCrop:
     """Warp each independent region with 16 output pixels of context on each side."""
 
-    def __init__(self, size=227, padding=16):
+    def __init__(self, size: int = 227, padding: int = 16) -> None:
         if size <= 2 * padding or padding < 0:
             raise ValueError("Crop size must exceed twice its padding")
         self.size, self.padding = size, padding
 
-    def __call__(self, image, box, flip=False):
+    def __call__(self, image: Image.Image, box: ArrayLike, flip: bool = False) -> Tensor:
         x1, y1, x2, y2 = map(float, box)
         factor = self.size / (self.size - 2 * self.padding)
         w, h = (x2 - x1) * factor, (y2 - y1) * factor
@@ -40,10 +49,10 @@ class WarpCrop:
 class RCNN(nn.Module):
     """AlexNet with a disposable (K+1)-way fine-tuning head, no shared-image RoI pooling."""
 
-    architecture = "torchvision-alexnet"
-    preprocess = PREPROCESS
+    architecture: str = "torchvision-alexnet"
+    preprocess: dict[str, Any] = PREPROCESS
 
-    def __init__(self, num_classes=20, pretrained=True):
+    def __init__(self, num_classes: int = 20, pretrained: bool = True) -> None:
         super().__init__()
         net = alexnet(weights=AlexNet_Weights.IMAGENET1K_V1 if pretrained else None)
         self.features = net.features
@@ -54,19 +63,21 @@ class RCNN(nn.Module):
         nn.init.zeros_(self.head.bias)
         self.num_classes = num_classes
 
-    def extract(self, x):
+    def extract(self, x: Tensor) -> tuple[Tensor, Tensor]:
         pool5 = self.avgpool(self.features(x)).flatten(1)
         fc7 = self.fc(pool5)
         return fc7, pool5
 
-    def forward(self, x):
+    def forward(self, x: Tensor) -> Tensor:
         return self.head(self.extract(x)[0])
 
-    def cropper(self, training=False):
+    def cropper(self, training: bool = False) -> WarpCrop:
         return WarpCrop()
 
 
-def load_cnn(path, device="cpu"):
+def load_cnn(
+    path: str | Path, device: str | torch.device = "cpu"
+) -> tuple[RCNN | CaffeNet, dict[str, Any]]:
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     if checkpoint.get("architecture") == "caffenet":
         from .caffenet import CaffeNet
@@ -83,7 +94,13 @@ def load_cnn(path, device="cpu"):
 
 
 @torch.inference_mode()
-def extract_regions(model, image, boxes, device, batch_size=128):
+def extract_regions(
+    model: RCNN | CaffeNet,
+    image: Image.Image,
+    boxes: np.ndarray,
+    device: str | torch.device,
+    batch_size: int = 128,
+) -> tuple[np.ndarray, np.ndarray]:
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
     model.eval()
@@ -98,6 +115,6 @@ def extract_regions(model, image, boxes, device, batch_size=128):
             np.concatenate(pool5) if pool5 else np.empty((0, 9216), np.float32))
 
 
-def network_identity(path):
+def network_identity(path: str | Path) -> dict[str, Any]:
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     return {"sha256": sha256(path), "preprocess": checkpoint["preprocess"]}

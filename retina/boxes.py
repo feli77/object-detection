@@ -1,6 +1,8 @@
 import math
+from collections.abc import Sequence
 
 import torch
+from torch import Tensor
 from torchvision.ops import batched_nms, clip_boxes_to_image
 
 STRIDES = (8, 16, 32, 64, 128)
@@ -9,7 +11,7 @@ ASPECT_RATIOS = (0.5, 1, 2)  # h / w
 ANCHORS_PER_LOCATION = len(SCALES) * len(ASPECT_RATIOS)
 
 
-def make_anchors(feature, stride):
+def make_anchors(feature: Tensor, stride: int) -> Tensor:
     """为一个 FPN 层生成 [H × W × 9, 4] 个连续 xyxy 框。"""
     height, width = feature.shape[-2:]
     half_sizes = []
@@ -27,14 +29,14 @@ def make_anchors(feature, stride):
     return torch.cat((centers - half_sizes, centers + half_sizes), dim=-1).reshape(-1, 4)
 
 
-def centers_in_image(anchors, image_size):
+def centers_in_image(anchors: Tensor, image_size: tuple[int, int]) -> Tensor:
     height, width = image_size
     x, y = ((anchors[:, :2] + anchors[:, 2:]) / 2).unbind(dim=1)
     # 允许框跨过边界，去掉中心落在图像外的 anchor。
     return (x < width) & (y < height)
 
 
-def encode_boxes(anchors, boxes):
+def encode_boxes(anchors: Tensor, boxes: Tensor) -> Tensor:
     anchor_wh = anchors[:, 2:] - anchors[:, :2]
     box_wh = boxes[:, 2:] - boxes[:, :2]
     anchor_centers = anchors[:, :2] + anchor_wh / 2
@@ -44,7 +46,7 @@ def encode_boxes(anchors, boxes):
     return torch.cat((center_delta, size_delta), dim=1)
 
 
-def decode_boxes(anchors, deltas):
+def decode_boxes(anchors: Tensor, deltas: Tensor) -> Tensor:
     anchor_wh = anchors[:, 2:] - anchors[:, :2]
     anchor_centers = anchors[:, :2] + anchor_wh / 2
     centers = anchor_centers + deltas[:, :2] * anchor_wh
@@ -53,7 +55,13 @@ def decode_boxes(anchors, deltas):
     return torch.cat((centers - wh / 2, centers + wh / 2), dim=1)
 
 
-def postprocess(anchors, logits, deltas, image_size, score_threshold):
+def postprocess(
+    anchors: Sequence[Tensor],
+    logits: Sequence[Tensor],
+    deltas: Sequence[Tensor],
+    image_size: tuple[int, int],
+    score_threshold: float,
+) -> dict[str, Tensor]:
     """解码单张图像，输出缩放后图像坐标中的预测。"""
     boxes_by_level, scores_by_level, labels_by_level = [], [], []
     for level_anchors, level_logits, level_deltas in zip(anchors, logits, deltas):

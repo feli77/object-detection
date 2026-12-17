@@ -1,12 +1,27 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 import numpy as np
 from sklearn.svm import LinearSVC
 from tqdm import tqdm
 
 from .utils import save_npz
 
+if TYPE_CHECKING:
+    from .features import FeatureCache
 
-def train_svms(cache, output, c=0.001, passes=1, retrain_every=2000,
-               max_negatives=None, seed=0):
+
+def train_svms(
+    cache: FeatureCache,
+    output: str | Path,
+    c: float = 0.001,
+    passes: int = 1,
+    retrain_every: int = 2000,
+    max_negatives: int | None = None,
+    seed: int = 0,
+) -> None:
     """One-vs-rest L2-regularized hinge SVM, GT positives, streaming hard negatives.
 
     Features are scaled with ONE global factor, never per-region unit normalized.
@@ -40,7 +55,7 @@ def train_svms(cache, output, c=0.001, passes=1, retrain_every=2000,
         model = None
         added = 0
 
-        def refit(positive):
+        def refit(positive: np.ndarray) -> None:
             nonlocal model, negative, keys, added
             if not len(negative):
                 return

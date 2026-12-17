@@ -1,11 +1,11 @@
 from copy import deepcopy
 
 import torch
-from torch import nn
+from torch import Tensor, nn
 
 
 class EncoderLayer(nn.TransformerEncoderLayer):
-    def forward(self, source, position, padding_mask):
+    def forward(self, source: Tensor, position: Tensor, padding_mask: Tensor) -> Tensor:
         # 空间位置只加入 Q 和 K，V 仍然是图像特征。
         query_key = source + position
         attended = self.self_attn(
@@ -17,7 +17,9 @@ class EncoderLayer(nn.TransformerEncoderLayer):
 
 
 class DecoderLayer(nn.TransformerDecoderLayer):
-    def forward(self, objects, memory, queries, position, padding_mask):
+    def forward(
+        self, objects: Tensor, memory: Tensor, queries: Tensor, position: Tensor, padding_mask: Tensor
+    ) -> Tensor:
         # 所有 object queries 并行解码，彼此之间可以做自注意力。
         query_key = objects + queries
         attended = self.self_attn(query_key, query_key, objects, need_weights=False)[0]
@@ -33,7 +35,7 @@ class DecoderLayer(nn.TransformerDecoderLayer):
 
 
 class Transformer(nn.Module):
-    def __init__(self, hidden_dim=256):
+    def __init__(self, hidden_dim: int = 256) -> None:
         super().__init__()
         encoder_layer = EncoderLayer(hidden_dim, 8, batch_first=True)
         decoder_layer = DecoderLayer(hidden_dim, 8, batch_first=True)
@@ -44,7 +46,7 @@ class Transformer(nn.Module):
             if parameter.ndim > 1:
                 nn.init.xavier_uniform_(parameter)
 
-    def forward(self, source, padding_mask, queries, position):
+    def forward(self, source: Tensor, padding_mask: Tensor, queries: Tensor, position: Tensor) -> Tensor:
         # 每个空间格点对应一个 token，[B, C, H, W] → [B, HW, C]。
         memory = source.flatten(2).transpose(1, 2)
         position = position.flatten(2).transpose(1, 2)

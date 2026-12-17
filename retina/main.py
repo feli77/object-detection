@@ -14,7 +14,7 @@ from data import CocoDataset, collate, prepare_image
 from model import RetinaNet
 
 
-def train(args, device):
+def train(args: argparse.Namespace, device: torch.device) -> None:
     torch.manual_seed(args.seed)
     resize = (args.min_size, args.max_size)
     dataset = CocoDataset(args.images, args.annotations, resize, training=True)
@@ -63,7 +63,9 @@ def train(args, device):
             temporary_path.replace(args.output)
 
 
-def load_model(path, device):
+def load_model(
+    path: str | Path, device: torch.device
+) -> tuple[RetinaNet, dict[int, str], tuple[int, int]]:
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     categories = checkpoint["categories"]
     model = RetinaNet(len(categories))
@@ -72,7 +74,7 @@ def load_model(path, device):
 
 
 @torch.inference_mode()
-def evaluate(args, device):
+def evaluate(args: argparse.Namespace, device: torch.device) -> None:
     model, categories, resize = load_model(args.weights, device)
     dataset = CocoDataset(args.images, args.annotations, resize)
     loader = DataLoader(dataset, batch_size=args.batch_size, num_workers=args.workers,
@@ -106,7 +108,7 @@ def evaluate(args, device):
 
 
 @torch.inference_mode()
-def predict(args, device):
+def predict(args: argparse.Namespace, device: torch.device) -> None:
     model, categories, resize = load_model(args.weights, device)
     with Image.open(args.image) as original:
         image = original.convert("RGB")
@@ -127,7 +129,7 @@ def predict(args, device):
     print(f"{len(boxes)} detections saved to {args.output}")
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="RetinaNet on COCO")
     commands = parser.add_subparsers(required=True)
 
